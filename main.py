@@ -354,6 +354,8 @@ class NikoApp(App):
         self.girdi.bind(on_text_validate=self.gonder)
         self.girdi.bind(focus=self.odak)
         alt.add_widget(self.girdi)
+        alt.add_widget(Dugme("Ses", self.mikrofon, bg=MOR, renk=BEYAZ,
+                             size_hint_x=None, width=dp(64)))
         alt.add_widget(Dugme("Gönder", lambda: self.gonder(), bg=MOR, renk=BEYAZ,
                              size_hint_x=None, width=dp(90)))
         k.add_widget(alt)
@@ -454,6 +456,39 @@ class NikoApp(App):
             self.hafiza_sonuc.text = "Son sorun:\n" + self.gecmis[-1]["u"]
 
     # ---------- sohbet ----------
+    def mikrofon(self):
+        try:
+            from jnius import autoclass
+            from android import activity
+            Intent = autoclass("android.content.Intent")
+            RI = autoclass("android.speech.RecognizerIntent")
+            it = Intent(RI.ACTION_RECOGNIZE_SPEECH)
+            it.putExtra(RI.EXTRA_LANGUAGE_MODEL, RI.LANGUAGE_MODEL_FREE_FORM)
+            it.putExtra(RI.EXTRA_LANGUAGE, "tr-TR")
+            it.putExtra(RI.EXTRA_PROMPT, "Konuş...")
+            activity.unbind(on_activity_result=self.ses_sonuc)
+            activity.bind(on_activity_result=self.ses_sonuc)
+            act = autoclass("org.kivy.android.PythonActivity").mActivity
+            act.startActivityForResult(it, 4242)
+        except Exception as e:
+            self.kutu.add_widget(Balon("Mikrofon açılamadı: " + str(e)[:150], False))
+
+    def ses_sonuc(self, req, res, data):
+        Clock.schedule_once(lambda dt: self.ses_isle(req, res, data), 0)
+
+    def ses_isle(self, req, res, data):
+        if req != 4242 or res != -1 or data is None:
+            return
+        try:
+            from jnius import autoclass
+            RI = autoclass("android.speech.RecognizerIntent")
+            liste = data.getStringArrayListExtra(RI.EXTRA_RESULTS)
+            if liste is not None and liste.size() > 0:
+                self.girdi.text = str(liste.get(0))
+                Clock.schedule_once(lambda dt: self.gonder(), 0.2)
+        except Exception as e:
+            self.kutu.add_widget(Balon("Ses okunamadı: " + str(e)[:150], False))
+
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
         for c in self.mod_dugme.children:
