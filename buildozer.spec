@@ -103,7 +103,7 @@ fullscreen = 0
 
 # (list) Permissions
 # (See https://python-for-android.readthedocs.io/en/latest/buildoptions.html for all the supported syntaxes and properties)
-android.permissions = INTERNET,com.android.alarm.permission.SET_ALARM,QUERY_ALL_PACKAGES
+android.permissions = INTERNET,RECORD_AUDIO,com.android.alarm.permission.SET_ALARM,QUERY_ALL_PACKAGES
 
 # (list) features (adds uses-feature -tags to manifest)
 #android.features = android.hardware.usb.host

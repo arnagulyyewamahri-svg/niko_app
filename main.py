@@ -342,6 +342,14 @@ class NikoApp(App):
                                size_hint_x=None, width=dp(100))
         ust.add_widget(self.mod_dugme)
         k.add_widget(ust)
+        ara = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
+        self.sus_d = Dugme("Sus", self.sus, boyut=13)
+        self.hiz_d = Dugme("Hız 1.0", self.hiz_degistir, boyut=13)
+        self.surekli_d = Dugme("Sürekli: kapalı", self.surekli_degistir, boyut=13)
+        ara.add_widget(self.sus_d)
+        ara.add_widget(self.hiz_d)
+        ara.add_widget(self.surekli_d)
+        k.add_widget(ara)
         self.kutu = GridLayout(cols=1, size_hint_y=None, spacing=dp(8))
         self.kutu.bind(minimum_height=self.kutu.setter("height"))
         self.kaydir = ScrollView()
@@ -354,6 +362,9 @@ class NikoApp(App):
         self.girdi.bind(on_text_validate=self.gonder)
         self.girdi.bind(focus=self.odak)
         alt.add_widget(self.girdi)
+        self.kayit_d = Dugme("Kayıt", self.kayit_degistir, bg=MOR, renk=BEYAZ,
+                             size_hint_x=None, width=dp(60))
+        alt.add_widget(self.kayit_d)
         alt.add_widget(Dugme("Ses", self.mikrofon, bg=MOR, renk=BEYAZ,
                              size_hint_x=None, width=dp(64)))
         alt.add_widget(Dugme("Gönder", lambda: self.gonder(), bg=MOR, renk=BEYAZ,
@@ -488,6 +499,128 @@ class NikoApp(App):
                 Clock.schedule_once(lambda dt: self.gonder(), 0.2)
         except Exception as e:
             self.kutu.add_widget(Balon("Ses okunamadı: " + str(e)[:150], False))
+
+    def _yaz(self, dugme, metin):
+        for c in dugme.children:
+            c.text = metin
+
+    def sus(self):
+        try:
+            self.tts.stop()
+        except Exception:
+            pass
+        self.surekli = False
+        self._yaz(self.surekli_d, "Sürekli: kapalı")
+
+    def hiz_degistir(self):
+        liste = [0.8, 1.0, 1.2, 1.5]
+        simdi = getattr(self, "hiz", 1.0)
+        self.hiz = liste[(liste.index(simdi) + 1) % len(liste)] if simdi in liste else 1.0
+        self._yaz(self.hiz_d, "Hız " + str(self.hiz))
+        try:
+            self.tts.setSpeechRate(float(self.hiz))
+        except Exception as e:
+            self.kutu.add_widget(Balon("Hız ayarlanamadı: " + str(e)[:120], False))
+
+    def surekli_degistir(self):
+        self.surekli = not getattr(self, "surekli", False)
+        self._yaz(self.surekli_d, "Sürekli: " + ("açık" if self.surekli else "kapalı"))
+        if self.surekli:
+            self.mikrofon()
+
+    def surekli_devam(self):
+        if not getattr(self, "surekli", False):
+            return
+        self._bekle = 0
+        Clock.schedule_interval(self._surekli_kontrol, 0.7)
+
+    def _surekli_kontrol(self, dt):
+        self._bekle += 1
+        try:
+            konusuyor = self.sesli_acik() and self.tts.isSpeaking()
+        except Exception:
+            konusuyor = False
+        if konusuyor and self._bekle < 60:
+            return True
+        if getattr(self, "surekli", False):
+            Clock.schedule_once(lambda d: self.mikrofon(), 0.3)
+        return False
+
+    def kayit_degistir(self):
+        try:
+            if getattr(self, "kayit_acik", False):
+                self.kayit_bitir()
+                return
+            from android.permissions import request_permissions, check_permission, Permission
+            if not check_permission(Permission.RECORD_AUDIO):
+                request_permissions([Permission.RECORD_AUDIO])
+                self.kutu.add_widget(Balon("Mikrofon izni istendi. İzin verdikten sonra Kayıt'a tekrar bas.", False))
+                return
+            from jnius import autoclass
+            MR = autoclass("android.media.MediaRecorder")
+            self.kayit_yol = os.path.join(self.user_data_dir, "kayit.aac")
+            m = MR()
+            m.setAudioSource(1)
+            m.setOutputFormat(6)
+            m.setAudioEncoder(3)
+            m.setAudioSamplingRate(16000)
+            m.setAudioEncodingBitRate(64000)
+            m.setOutputFile(self.kayit_yol)
+            m.prepare()
+            m.start()
+            self.kayit_m = m
+            self.kayit_acik = True
+            self._yaz(self.kayit_d, "Dur")
+        except Exception as e:
+            self.kayit_acik = False
+            self.kutu.add_widget(Balon("Kayıt başlamadı: " + str(e)[:150], False))
+
+    def kayit_bitir(self):
+        self.kayit_acik = False
+        self._yaz(self.kayit_d, "Kayıt")
+        try:
+            try:
+                self.kayit_m.stop()
+            finally:
+                self.kayit_m.release()
+            import base64
+            with open(self.kayit_yol, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode()
+            self.sohbet_goster(bekleyen="[Ses notu gönderildi]")
+            Clock.schedule_once(lambda dt: self.alta_git(), 0.2)
+            threading.Thread(target=self.ses_sor, args=(b64,), daemon=True).start()
+        except Exception as e:
+            self.kutu.add_widget(Balon("Kayıt gönderilemedi: " + str(e)[:150], False))
+
+    def ses_sor(self, b64):
+        simdi = datetime.datetime.now().strftime("%d.%m.%Y saat %H:%M")
+        contents = []
+        for g in self.gecmis[-HAFIZA_LIMIT:]:
+            contents.append({"role": "user", "parts": [{"text": g["u"]}]})
+            contents.append({"role": "model", "parts": [{"text": g["n"]}]})
+        contents.append({"role": "user", "parts": [
+            {"inline_data": {"mime_type": "audio/aac", "data": b64}},
+            {"text": "Bu ses kaydını dinle. Söyleneni kullanıcının mesajı kabul edip cevap ver."}]})
+        talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi
+        pr = self.profil_oku()
+        if pr.get("ad"):
+            talimat += " Kullanicinin adi: " + pr["ad"] + "."
+        if pr.get("hk"):
+            talimat += " Kullanici hakkinda: " + pr["hk"]
+        body = {"system_instruction": {"parts": [{"text": talimat}]}, "contents": contents, "tools": ARACLAR}
+        cevap = None
+        hata = ""
+        for deneme in range(3):
+            try:
+                r = requests.post(self.adres(), json=body, timeout=60).json()
+                if "candidates" in r:
+                    cevap = self.cevap_ayikla(r)
+                    break
+                hata = str(r.get("error", {}).get("message", "bilinmeyen"))[:150]
+            except Exception as e:
+                hata = "Bağlantı hatası: " + str(e)[:150]
+            time.sleep(3)
+        Clock.schedule_once(lambda dt: self.sonuc_isle("[Ses notu]", cevap, hata), 0)
 
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
@@ -956,6 +1089,7 @@ class NikoApp(App):
             self.sohbet_goster()
             Clock.schedule_once(lambda dt: self.cevap_basina_git(), 0.3)
             self.sesli_oku(cevap)
+            self.surekli_devam()
         else:
             self.sohbet_goster(bekleyen=soru, hata="Hata: " + hata)
             Clock.schedule_once(lambda dt: self.alta_git(), 0.2)
