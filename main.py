@@ -322,7 +322,7 @@ class NikoApp(App):
         grid.add_widget(Kutu("takvim", "Planım", lambda: self.yakinda("Planım")))
         grid.add_widget(Kutu("not", "Notlarım", lambda: self.git("notlar")))
         grid.add_widget(Kutu("muzik", "Müzik", lambda: self.yakinda("Müzik")))
-        grid.add_widget(Kutu("kamera", "Fotoğraf", lambda: self.yakinda("Fotoğraf")))
+        grid.add_widget(Kutu("kamera", "Fotoğraf", lambda: self.gorsel_ana()))
         grid.add_widget(Kutu("alarm", "Alarm", lambda: self.alarm_kutusu()))
         grid.add_widget(Kutu("ayar", "Ayarlar", lambda: self.git("ayarlar")))
         k.add_widget(grid)
@@ -349,6 +349,7 @@ class NikoApp(App):
         ara.add_widget(self.sus_d)
         ara.add_widget(self.hiz_d)
         ara.add_widget(self.surekli_d)
+        ara.add_widget(Dugme("Görsel", self.gorsel, boyut=13))
         k.add_widget(ara)
         self.kutu = GridLayout(cols=1, size_hint_y=None, spacing=dp(8))
         self.kutu.bind(minimum_height=self.kutu.setter("height"))
@@ -621,6 +622,92 @@ class NikoApp(App):
                 hata = "Bağlantı hatası: " + str(e)[:150]
             time.sleep(3)
         Clock.schedule_once(lambda dt: self.sonuc_isle("[Ses notu]", cevap, hata), 0)
+
+    def gorsel_ana(self):
+        self.git("sohbet")
+        Clock.schedule_once(lambda dt: self.gorsel(), 0.3)
+
+    def gorsel(self):
+        try:
+            from jnius import autoclass
+            from android import activity
+            Intent = autoclass("android.content.Intent")
+            it = Intent(Intent.ACTION_GET_CONTENT)
+            it.setType("image/*")
+            it.addCategory(Intent.CATEGORY_OPENABLE)
+            activity.unbind(on_activity_result=self.gorsel_sonuc)
+            activity.bind(on_activity_result=self.gorsel_sonuc)
+            act = autoclass("org.kivy.android.PythonActivity").mActivity
+            act.startActivityForResult(it, 4343)
+        except Exception as e:
+            self.kutu.add_widget(Balon("Galeri açılamadı: " + str(e)[:150], False))
+
+    def gorsel_sonuc(self, req, res, data):
+        Clock.schedule_once(lambda dt: self.gorsel_isle(req, res, data), 0)
+
+    def gorsel_isle(self, req, res, data):
+        if req != 4343 or res != -1 or data is None:
+            return
+        try:
+            import base64
+            from jnius import autoclass
+            uri = data.getData()
+            act = autoclass("org.kivy.android.PythonActivity").mActivity
+            cr = act.getContentResolver()
+            BF = autoclass("android.graphics.BitmapFactory")
+            Opt = autoclass("android.graphics.BitmapFactory$Options")
+            o1 = Opt()
+            o1.inJustDecodeBounds = True
+            BF.decodeStream(cr.openInputStream(uri), None, o1)
+            kat = 1
+            while max(o1.outWidth, o1.outHeight) / kat > 1600:
+                kat *= 2
+            o2 = Opt()
+            o2.inSampleSize = kat
+            bmp = BF.decodeStream(cr.openInputStream(uri), None, o2)
+            CF = autoclass("android.graphics.Bitmap$CompressFormat")
+            BAOS = autoclass("java.io.ByteArrayOutputStream")
+            bos = BAOS()
+            bmp.compress(CF.JPEG, 85, bos)
+            b64 = base64.b64encode(bytes(bytearray(bos.toByteArray()))).decode()
+        except Exception as e:
+            self.kutu.add_widget(Balon("Görsel okunamadı: " + str(e)[:150], False))
+            return
+        metin = self.girdi.text.strip() or "Bu görseli açıkla."
+        self.girdi.text = ""
+        self.sohbet_goster(bekleyen="[Görsel] " + metin)
+        Clock.schedule_once(lambda dt: self.alta_git(), 0.2)
+        threading.Thread(target=self.gorsel_sor, args=(b64, metin), daemon=True).start()
+
+    def gorsel_sor(self, b64, metin):
+        simdi = datetime.datetime.now().strftime("%d.%m.%Y saat %H:%M")
+        contents = []
+        for g in self.gecmis[-HAFIZA_LIMIT:]:
+            contents.append({"role": "user", "parts": [{"text": g["u"]}]})
+            contents.append({"role": "model", "parts": [{"text": g["n"]}]})
+        contents.append({"role": "user", "parts": [
+            {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
+            {"text": metin}]})
+        talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi
+        pr = self.profil_oku()
+        if pr.get("ad"):
+            talimat += " Kullanicinin adi: " + pr["ad"] + "."
+        if pr.get("hk"):
+            talimat += " Kullanici hakkinda: " + pr["hk"]
+        body = {"system_instruction": {"parts": [{"text": talimat}]}, "contents": contents, "tools": ARACLAR}
+        cevap = None
+        hata = ""
+        for deneme in range(3):
+            try:
+                r = requests.post(self.adres(), json=body, timeout=60).json()
+                if "candidates" in r:
+                    cevap = self.cevap_ayikla(r)
+                    break
+                hata = str(r.get("error", {}).get("message", "bilinmeyen"))[:150]
+            except Exception as e:
+                hata = "Bağlantı hatası: " + str(e)[:150]
+            time.sleep(3)
+        Clock.schedule_once(lambda dt: self.sonuc_isle("[Görsel] " + metin, cevap, hata), 0)
 
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
