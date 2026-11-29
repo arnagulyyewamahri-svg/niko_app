@@ -673,7 +673,7 @@ class NikoApp(App):
         except Exception as e:
             self.kutu.add_widget(Balon("Görsel okunamadı: " + str(e)[:150], False))
             return
-        metin = self.girdi.text.strip() or "Bu görseli açıkla."
+        metin = self.girdi.text.strip() or "Bu görseli detaylı incele ve yorumla."
         self.girdi.text = ""
         self.sohbet_goster(bekleyen="[Görsel] " + metin)
         Clock.schedule_once(lambda dt: self.alta_git(), 0.2)
@@ -687,7 +687,7 @@ class NikoApp(App):
             contents.append({"role": "model", "parts": [{"text": g["n"]}]})
         contents.append({"role": "user", "parts": [
             {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
-            {"text": metin}]})
+            {"text": metin + "\n\n(Görseli dikkatle incele. Önce ne gördüğünü açıkla, sonra önemli detayları, varsa yazıları ve sayıları belirt. Ardından kendi yorumunu ve işe yarar önerilerini ekle. Bu cevapta kısa olmak zorunda değilsin ama düzenli ve anlaşılır yaz. Soru ya da ödev varsa adım adım çöz.)"}]})
         talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi
         pr = self.profil_oku()
         if pr.get("ad"):
@@ -699,7 +699,7 @@ class NikoApp(App):
         hata = ""
         for deneme in range(3):
             try:
-                r = requests.post(self.adres(), json=body, timeout=60).json()
+                r = requests.post(self.adres(), json=body, timeout=90).json()
                 if "candidates" in r:
                     cevap = self.cevap_ayikla(r)
                     break
