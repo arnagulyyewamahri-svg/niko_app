@@ -16,6 +16,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.widget import Widget
 from kivy.uix.label import Label
+from kivy.uix.image import Image
 from kivy.uix.textinput import TextInput
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.behaviors import ButtonBehavior
@@ -73,6 +74,13 @@ def etiket(metin, boyut=15, renk=YAZI, h="left", yuk=None):
     return l
 
 
+def md_temizle(t):
+    t = re.sub(r"\*\*(.+?)\*\*", r"\1", t)
+    t = re.sub(r"(?m)^\s*#{1,6}\s*", "", t)
+    t = re.sub(r"(?m)^(\s*)[\*\-]\s+", r"\1• ", t)
+    return t.replace("`", "")
+
+
 class Kart(BoxLayout):
     def __init__(self, bg=KART, radius=14, **kw):
         super().__init__(**kw)
@@ -100,7 +108,7 @@ class Balon(BoxLayout):
     def __init__(self, metin, benim, **kw):
         super().__init__(size_hint_y=None, height=dp(44), **kw)
         kart = Kart(bg=MOR if benim else KART, padding=dp(10), size_hint=(0.82, None), height=dp(44))
-        et = Label(text=EMOJI.sub("", metin), font_size=sp(15), color=BEYAZ if benim else YAZI,
+        et = Label(text=md_temizle(EMOJI.sub("", metin)), font_size=sp(15), color=BEYAZ if benim else YAZI,
                    halign="left", valign="top", size_hint_y=None)
         et.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
 
@@ -587,6 +595,7 @@ class NikoApp(App):
             import base64
             with open(self.kayit_yol, "rb") as f:
                 b64 = base64.b64encode(f.read()).decode()
+            self.bekleyen_gorsel = None
             self.sohbet_goster(bekleyen="[Ses notu gönderildi]")
             Clock.schedule_once(lambda dt: self.alta_git(), 0.2)
             threading.Thread(target=self.ses_sor, args=(b64,), daemon=True).start()
@@ -669,7 +678,12 @@ class NikoApp(App):
             BAOS = autoclass("java.io.ByteArrayOutputStream")
             bos = BAOS()
             bmp.compress(CF.JPEG, 85, bos)
-            b64 = base64.b64encode(bytes(bytearray(bos.toByteArray()))).decode()
+            raw = bytes(bytearray(bos.toByteArray()))
+            b64 = base64.b64encode(raw).decode()
+            yol = os.path.join(self.user_data_dir, "g_%d.jpg" % int(time.time()))
+            with open(yol, "wb") as f:
+                f.write(raw)
+            self.bekleyen_gorsel = yol
         except Exception as e:
             self.kutu.add_widget(Balon("Görsel okunamadı: " + str(e)[:150], False))
             return
@@ -687,7 +701,7 @@ class NikoApp(App):
             contents.append({"role": "model", "parts": [{"text": g["n"]}]})
         contents.append({"role": "user", "parts": [
             {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
-            {"text": metin + "\n\n(Görseli dikkatle incele. Önce ne gördüğünü açıkla, sonra önemli detayları, varsa yazıları ve sayıları belirt. Ardından kendi yorumunu ve işe yarar önerilerini ekle. Bu cevapta kısa olmak zorunda değilsin ama düzenli ve anlaşılır yaz. Soru ya da ödev varsa adım adım çöz.)"}]})
+            {"text": metin + "\n\n(Görseli çok dikkatli ve ayrıntılı incele. Kullanıcının sorusu varsa önce ona doğrudan cevap ver. Sonra şu bölümleri yaz: Genel bakış: görselde ne var, kısaca. Ayrıntılar: nesneler, kişiler, renkler, ortam, görünen tüm yazı ve sayılar. Yorum: ne anlama geliyor, dikkat çeken ya da olağandışı şeyler, bağlam. Öneriler: işe yarar tavsiyeler ya da sonraki adımlar. Soru ya da ödev varsa adım adım çöz. Türkçe yaz. Bölüm başlıklarını düz yazı olarak yaz, yıldız ya da diyez kullanma, listelerde tire kullan.)"}]})
         talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi
         pr = self.profil_oku()
         if pr.get("ad"):
@@ -709,6 +723,14 @@ class NikoApp(App):
             time.sleep(3)
         Clock.schedule_once(lambda dt: self.sonuc_isle("[Görsel] " + metin, cevap, hata), 0)
 
+    def gorsel_ekle(self, yol):
+        if not yol or not os.path.exists(yol):
+            return
+        satir = BoxLayout(size_hint_y=None, height=dp(210))
+        satir.add_widget(Widget(size_hint_x=0.3))
+        satir.add_widget(Image(source=yol, size_hint_x=0.7))
+        self.kutu.add_widget(satir)
+
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
         for c in self.mod_dugme.children:
@@ -719,11 +741,13 @@ class NikoApp(App):
         self.kutu.add_widget(Balon("Merhaba! Bana sor, 'not al: ...', 'notlarim', 'not sil: 1', 'ilk sorum' ya da 'son sorum' yaz.", False))
         self.son_niko = None
         for g in self.gecmis:
-            self.kutu.add_widget(Balon(g["u"], True))
+            self.gorsel_ekle(g.get("g"))
+            self.kutu.add_widget(Balon(g["u"].replace("[Görsel] ", "") if g.get("g") else g["u"], True))
             self.son_niko = Balon(g["n"], False)
             self.kutu.add_widget(self.son_niko)
         if bekleyen:
-            self.kutu.add_widget(Balon(bekleyen, True))
+            self.gorsel_ekle(getattr(self, "bekleyen_gorsel", None))
+            self.kutu.add_widget(Balon(bekleyen.replace("[Görsel] ", "") if getattr(self, "bekleyen_gorsel", None) else bekleyen, True))
             self.son_niko = Balon(hata if hata else "Düşünüyorum...", False)
             self.kutu.add_widget(self.son_niko)
 
@@ -755,6 +779,7 @@ class NikoApp(App):
             self.kutu.add_widget(Balon("Hata: " + str(e)[:200], False))
 
     def _gonder(self, *args):
+        self.bekleyen_gorsel = None
         soru = self.girdi.text.strip()
         self.girdi.focus = False
         if not soru:
@@ -1170,6 +1195,16 @@ class NikoApp(App):
         self.pr_durum.text = "Kaydedildi."
 
     def bitir(self, soru, cevap, hata):
+        gy = getattr(self, "bekleyen_gorsel", None)
+        if gy and cevap is not None and soru.startswith("[Görsel]"):
+            self.bekleyen_gorsel = None
+            self.gecmis.append({"u": soru, "n": cevap, "g": gy})
+            self.kaydet()
+            self.sohbet_goster()
+            Clock.schedule_once(lambda dt: self.cevap_basina_git(), 0.3)
+            self.sesli_oku(cevap)
+            self.surekli_devam()
+            return
         if cevap is not None:
             self.gecmis.append({"u": soru, "n": cevap})
             self.kaydet()
