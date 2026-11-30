@@ -11,7 +11,7 @@ from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.graphics import Color, RoundedRectangle, Line, Ellipse
 from kivy.metrics import dp, sp
-from kivy.utils import get_color_from_hex
+from kivy.utils import get_color_from_hex, escape_markup
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.widget import Widget
@@ -81,6 +81,26 @@ def md_temizle(t):
     return t.replace("`", "")
 
 
+YAZI_BOYUT = [17]
+
+
+def md_goster(t, benim=False):
+    t = escape_markup(t)
+    t = re.sub(r"\*\*(.+?)\*\*", r"[b]\1[/b]", t)
+    t = re.sub(r"(?m)^(\s*)[\*\-]\s+", r"\1• ", t)
+    cikti = []
+    for s in t.split("\n"):
+        h = s.strip()
+        dz = re.sub(r"^#{1,6}\s*", "", h)
+        duz = re.sub(r"\[/?b\]", "", dz)
+        baslik = dz != h or (duz.endswith(":") and 2 < len(duz) <= 40 and not duz.startswith("•"))
+        if baslik and not benim:
+            cikti.append("[b][color=#8f8aff]" + duz + "[/color][/b]")
+        else:
+            cikti.append(s)
+    return "\n".join(cikti)
+
+
 class Kart(BoxLayout):
     def __init__(self, bg=KART, radius=14, **kw):
         super().__init__(**kw)
@@ -108,7 +128,7 @@ class Balon(BoxLayout):
     def __init__(self, metin, benim, **kw):
         super().__init__(size_hint_y=None, height=dp(44), **kw)
         kart = Kart(bg=MOR if benim else KART, padding=dp(10), size_hint=(0.82, None), height=dp(44))
-        et = Label(text=md_temizle(EMOJI.sub("", metin)), font_size=sp(15), color=BEYAZ if benim else YAZI,
+        et = Label(text=md_goster(EMOJI.sub("", metin), benim), markup=True, line_height=1.3, font_size=sp(YAZI_BOYUT[0]), color=BEYAZ if benim else YAZI,
                    halign="left", valign="top", size_hint_y=None)
         et.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
 
@@ -234,6 +254,7 @@ class Kutu(ButtonBehavior, Kart):
 class NikoApp(App):
     def build(self):
         self.title = "Niko"
+        self.boyut_yukle()
         self.gecmis = self.yukle()
         self.mod = "Sohbet"
         self.son_niko = None
@@ -731,6 +752,27 @@ class NikoApp(App):
         satir.add_widget(Image(source=yol, size_hint_x=0.7))
         self.kutu.add_widget(satir)
 
+    def boyut_dosyasi(self):
+        return os.path.join(self.user_data_dir, "yazi_boyut.txt")
+
+    def boyut_yukle(self):
+        try:
+            with open(self.boyut_dosyasi()) as f:
+                YAZI_BOYUT[0] = int(f.read().strip())
+        except Exception:
+            YAZI_BOYUT[0] = 17
+
+    def boyut_degistir(self):
+        liste = [15, 17, 19, 21]
+        s = YAZI_BOYUT[0]
+        YAZI_BOYUT[0] = liste[(liste.index(s) + 1) % len(liste)] if s in liste else 17
+        try:
+            with open(self.boyut_dosyasi(), "w") as f:
+                f.write(str(YAZI_BOYUT[0]))
+        except Exception:
+            pass
+        self.ayar_ciz()
+
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
         for c in self.mod_dugme.children:
@@ -1101,6 +1143,8 @@ class NikoApp(App):
         k.add_widget(Dugme("Anahtarı sil", self.anahtar_sil, size_hint_y=None, height=dp(48)))
         self.ses_dugme = Dugme("", self.ses_degistir, size_hint_y=None, height=dp(48))
         k.add_widget(self.ses_dugme)
+        self.boyut_d = Dugme("", self.boyut_degistir, size_hint_y=None, height=dp(48))
+        k.add_widget(self.boyut_d)
         k.add_widget(Widget())
         e.add_widget(k)
         return e
@@ -1143,6 +1187,7 @@ class NikoApp(App):
             self.ayar_bilgi.text = "Kendi anahtarın kullanılıyor (" + str(len(self.kendi_anahtar())) + " karakter)."
         else:
             self.ayar_bilgi.text = "Uygulamaya gömülü anahtar kullanılıyor. Kendi anahtarını girebilirsin."
+        self._yaz(self.boyut_d, "Yazı boyutu: " + str(YAZI_BOYUT[0]))
         acik = self.sesli_acik()
         for c in self.ses_dugme.children:
             c.text = "Sesli cevap: " + ("açık" if acik else "kapalı")
