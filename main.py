@@ -102,7 +102,7 @@ def md_goster(t, benim=False):
 
 
 class Kart(BoxLayout):
-    def __init__(self, bg=KART, radius=14, **kw):
+    def __init__(self, bg=KART, radius=4, **kw):
         super().__init__(**kw)
         with self.canvas.before:
             Color(*bg)
@@ -127,7 +127,7 @@ class Dugme(ButtonBehavior, Kart):
 class Balon(BoxLayout):
     def __init__(self, metin, benim, **kw):
         super().__init__(size_hint_y=None, height=dp(44), **kw)
-        kart = Kart(bg=MOR if benim else KART, padding=dp(10), size_hint=(0.82, None), height=dp(44))
+        kart = Kart(radius=4, bg=MOR if benim else KART, padding=dp(10), size_hint=(0.82, None), height=dp(44))
         et = Label(text=md_goster(EMOJI.sub("", metin), benim), markup=True, line_height=1.3, font_size=sp(YAZI_BOYUT[0]), color=BEYAZ if benim else YAZI,
                    halign="left", valign="top", size_hint_y=None)
         et.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
@@ -259,6 +259,8 @@ class NikoApp(App):
         self.mod = "Sohbet"
         self.son_niko = None
         kok = BoxLayout(orientation="vertical")
+        self.kok = kok
+        self._kh = 0
         self.yonetici = ScreenManager(transition=NoTransition())
         self.yonetici.add_widget(self.ana_ekran())
         self.yonetici.add_widget(self.sohbet_ekrani())
@@ -270,6 +272,7 @@ class NikoApp(App):
         kok.add_widget(self.yonetici)
         self.alt = self.alt_menu()
         kok.add_widget(self.alt)
+        Clock.schedule_interval(self.klavye_kontrol, 0.2)
         return kok
 
     # ---------- dosyalar ----------
@@ -357,7 +360,7 @@ class NikoApp(App):
         k.add_widget(grid)
         k.add_widget(Widget())
         k.add_widget(Dugme("Bana bir şey söyle...", self.sohbete_gir, renk=SOLUK,
-                           size_hint_y=None, height=dp(52), radius=26))
+                           size_hint_y=None, height=dp(52), radius=4))
         e.add_widget(k)
         return e
 
@@ -773,6 +776,93 @@ class NikoApp(App):
             pass
         self.ayar_ciz()
 
+    def klavye_kontrol(self, dt):
+        try:
+            from jnius import autoclass
+            Rect = autoclass("android.graphics.Rect")
+            r = Rect()
+            act = autoclass("org.kivy.android.PythonActivity").mActivity
+            act.getWindow().getDecorView().getWindowVisibleDisplayFrame(r)
+            kh = int(Window.height - r.bottom)
+        except Exception:
+            return
+        if kh < Window.height * 0.15:
+            kh = 0
+        if kh != self._kh:
+            self._kh = kh
+            self.kok.padding = [0, 0, 0, kh]
+            if kh:
+                Clock.schedule_once(lambda dt: self.alta_git(), 0.15)
+
+    def eylem_satiri(self, g, son):
+        satir = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(4))
+        b1 = Dugme("Beğen", lambda: None, bg=KART2, boyut=12)
+        b2 = Dugme("Beğenme", lambda: None, bg=KART2, boyut=12)
+        b1.komut = lambda: self.oyla(g, 1, b1, b2)
+        b2.komut = lambda: self.oyla(g, -1, b1, b2)
+        satir.add_widget(b1)
+        satir.add_widget(b2)
+        if son:
+            satir.add_widget(Dugme("Tekrar", lambda: self.tekrar(g), bg=KART2, boyut=12))
+        satir.add_widget(Dugme("Paylaş", lambda: self.paylas(g), bg=KART2, boyut=12))
+        satir.add_widget(Dugme("Sesli", lambda: self.sesli_tekrar(g), bg=KART2, boyut=12))
+        self._oy_renk(g, b1, b2)
+        return satir
+
+    def _oy_renk(self, g, b1, b2):
+        r = g.get("r", 0)
+        for b, v in ((b1, 1), (b2, -1)):
+            for c in b.children:
+                c.color = MOR_ACIK if r == v else YAZI
+
+    def oyla(self, g, v, b1, b2):
+        g["r"] = 0 if g.get("r", 0) == v else v
+        self.kaydet()
+        self._oy_renk(g, b1, b2)
+
+    def tekrar(self, g):
+        if not self.gecmis or self.gecmis[-1] is not g:
+            return
+        soru = g["u"]
+        yol = g.get("g")
+        self.bekleyen_gorsel = yol if (yol and os.path.exists(yol)) else None
+        self.gecmis.pop()
+        self.kaydet()
+        self.sohbet_goster(bekleyen=soru)
+        if self.bekleyen_gorsel:
+            import base64
+            with open(self.bekleyen_gorsel, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode()
+            threading.Thread(target=self.gorsel_sor, args=(b64, soru.replace("[Görsel] ", "")), daemon=True).start()
+        else:
+            threading.Thread(target=self.sor, args=(soru,), daemon=True).start()
+        Clock.schedule_once(lambda dt: self.alta_git(), 0.2)
+
+    def paylas(self, g):
+        try:
+            from jnius import autoclass
+            Intent = autoclass("android.content.Intent")
+            JS = autoclass("java.lang.String")
+            metin = re.sub(r"\*\*", "", g["n"])
+            metin = re.sub(r"(?m)^\s*#{1,6}\s*", "", metin)
+            it = Intent(Intent.ACTION_SEND)
+            it.setType("text/plain")
+            it.putExtra(Intent.EXTRA_TEXT, metin)
+            act = autoclass("org.kivy.android.PythonActivity").mActivity
+            act.startActivity(Intent.createChooser(it, JS("Paylaş")))
+        except Exception as e:
+            self.kutu.add_widget(Balon("Paylaşılamadı: " + str(e)[:150], False))
+
+    def sesli_tekrar(self, g):
+        try:
+            if self.tts.isSpeaking():
+                self.tts.stop()
+                return
+        except Exception:
+            pass
+        temiz = re.sub(r"[^\w\s.,!?:;'()%-]", " ", EMOJI.sub("", g["n"]))[:3000]
+        self._konus(temiz)
+
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
         for c in self.mod_dugme.children:
@@ -787,6 +877,7 @@ class NikoApp(App):
             self.kutu.add_widget(Balon(g["u"].replace("[Görsel] ", "") if g.get("g") else g["u"], True))
             self.son_niko = Balon(g["n"], False)
             self.kutu.add_widget(self.son_niko)
+            self.kutu.add_widget(self.eylem_satiri(g, g is self.gecmis[-1]))
         if bekleyen:
             self.gorsel_ekle(getattr(self, "bekleyen_gorsel", None))
             self.kutu.add_widget(Balon(bekleyen.replace("[Görsel] ", "") if getattr(self, "bekleyen_gorsel", None) else bekleyen, True))
