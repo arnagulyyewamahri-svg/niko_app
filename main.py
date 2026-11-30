@@ -273,6 +273,12 @@ class NikoApp(App):
         self.alt = self.alt_menu()
         kok.add_widget(self.alt)
         Clock.schedule_interval(self.klavye_kontrol, 0.2)
+        self.modul_komutlar = []
+        self.modul_talimat = []
+        self.modul_menu = []
+        self.modul_yuklu = []
+        self.modul_hatalar = []
+        self.modul_yukle()
         return kok
 
     # ---------- dosyalar ----------
@@ -635,7 +641,7 @@ class NikoApp(App):
         contents.append({"role": "user", "parts": [
             {"inline_data": {"mime_type": "audio/aac", "data": b64}},
             {"text": "Bu ses kaydını dinle. Söyleneni kullanıcının mesajı kabul edip cevap ver."}]})
-        talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi
+        talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi + self.ek_talimat()
         pr = self.profil_oku()
         if pr.get("ad"):
             talimat += " Kullanicinin adi: " + pr["ad"] + "."
@@ -726,7 +732,7 @@ class NikoApp(App):
         contents.append({"role": "user", "parts": [
             {"inline_data": {"mime_type": "image/jpeg", "data": b64}},
             {"text": metin + "\n\n(Görseli çok dikkatli ve ayrıntılı incele. Kullanıcının sorusu varsa önce ona doğrudan cevap ver. Sonra şu bölümleri yaz: Genel bakış: görselde ne var, kısaca. Ayrıntılar: nesneler, kişiler, renkler, ortam, görünen tüm yazı ve sayılar. Yorum: ne anlama geliyor, dikkat çeken ya da olağandışı şeyler, bağlam. Öneriler: işe yarar tavsiyeler ya da sonraki adımlar. Soru ya da ödev varsa adım adım çöz. Türkçe yaz. Bölüm başlıklarını düz yazı olarak yaz, yıldız ya da diyez kullanma, listelerde tire kullan.)"}]})
-        talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi
+        talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi + self.ek_talimat()
         pr = self.profil_oku()
         if pr.get("ad"):
             talimat += " Kullanicinin adi: " + pr["ad"] + "."
@@ -884,7 +890,7 @@ class NikoApp(App):
             ("Sürekli sohbet: " + ("açık" if getattr(self, "surekli", False) else "kapalı"), self.surekli_degistir),
             ("Konuşma hızı: " + str(getattr(self, "hiz", 1.0)), self.hiz_degistir),
             ("Konuşmayı durdur", self.sus),
-        ]
+        ] + list(self.modul_menu)
         kutu = Kart(bg=KART2, radius=0, orientation="vertical", padding=dp(10), spacing=dp(6))
         for ad, kom in liste:
             kutu.add_widget(Dugme(ad, lambda k=kom: self._menu_calistir(m, k), bg=KART,
@@ -949,6 +955,49 @@ class NikoApp(App):
                 return uri
         self.gorsel_isle(4343, -1, _V())
 
+    def modul_yukle(self):
+        import importlib
+        yard = dict(etiket=etiket, Dugme=Dugme, Kart=Kart, YAZI=YAZI, SOLUK=SOLUK,
+                    MOR=MOR, BEYAZ=BEYAZ, KART=KART, KART2=KART2)
+        klasor = os.path.join(os.path.dirname(os.path.abspath(__file__)), "moduller")
+        try:
+            adlar = sorted(f[:-3] for f in os.listdir(klasor)
+                           if f.endswith(".py") and not f.startswith("_"))
+        except Exception as e:
+            adlar = []
+            self.modul_hatalar.append("klasor: " + str(e)[:80])
+        for ad in adlar:
+            try:
+                importlib.import_module("moduller." + ad).kaydol(self, yard)
+                self.modul_yuklu.append(ad)
+            except Exception as e:
+                self.modul_hatalar.append(ad + ": " + str(e)[:100])
+
+    def ek_talimat(self):
+        s = ""
+        for f in self.modul_talimat:
+            try:
+                s += f()
+            except Exception:
+                pass
+        return s
+
+    def modul_komut(self, soru, kucuk):
+        if kucuk.strip() in ("modüller", "moduller"):
+            c = "Yüklü: " + (", ".join(self.modul_yuklu) or "yok")
+            if self.modul_hatalar:
+                c += "\nHata: " + " | ".join(self.modul_hatalar)
+            self.yerel_cevap(soru, c)
+            return True
+        for f in self.modul_komutlar:
+            try:
+                if f(soru, kucuk):
+                    return True
+            except Exception as e:
+                self.yerel_cevap(soru, "Modül hatası: " + str(e)[:100])
+                return True
+        return False
+
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
         for c in self.mod_dugme.children:
@@ -1005,6 +1054,8 @@ class NikoApp(App):
             return
         self.girdi.text = ""
         kucuk = soru.lower()
+        if self.modul_komut(soru, kucuk):
+            return
 
         if kucuk.startswith("not al:"):
             metin = soru.split(":", 1)[1].strip()
@@ -1115,7 +1166,7 @@ class NikoApp(App):
             contents.append({"role": "user", "parts": [{"text": g["u"]}]})
             contents.append({"role": "model", "parts": [{"text": g["n"]}]})
         contents.append({"role": "user", "parts": [{"text": soru}]})
-        talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi
+        talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi + self.ek_talimat()
         pr = self.profil_oku()
         if pr.get("ad"):
             talimat += " Kullanicinin adi: " + pr["ad"] + "."
