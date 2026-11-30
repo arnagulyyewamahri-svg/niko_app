@@ -382,7 +382,6 @@ class NikoApp(App):
         ara.add_widget(self.hiz_d)
         ara.add_widget(self.surekli_d)
         ara.add_widget(Dugme("Görsel", self.gorsel, boyut=13))
-        k.add_widget(ara)
         self.kutu = GridLayout(cols=1, size_hint_y=None, spacing=dp(8))
         self.kutu.bind(minimum_height=self.kutu.setter("height"))
         self.kaydir = ScrollView()
@@ -394,12 +393,11 @@ class NikoApp(App):
                                hint_text_color=SOLUK, cursor_color=YAZI, padding=[dp(12), dp(14)])
         self.girdi.bind(on_text_validate=self.gonder)
         self.girdi.bind(focus=self.odak)
+        self.arti_d = Dugme("+", self.menu_ac, bg=KART, boyut=26, size_hint_x=None, width=dp(50))
+        alt.add_widget(self.arti_d)
         alt.add_widget(self.girdi)
         self.kayit_d = Dugme("Kayıt", self.kayit_degistir, bg=MOR, renk=BEYAZ,
                              size_hint_x=None, width=dp(60))
-        alt.add_widget(self.kayit_d)
-        alt.add_widget(Dugme("Ses", self.mikrofon, bg=MOR, renk=BEYAZ,
-                             size_hint_x=None, width=dp(64)))
         alt.add_widget(Dugme("Gönder", lambda: self.gonder(), bg=MOR, renk=BEYAZ,
                              size_hint_x=None, width=dp(90)))
         k.add_widget(alt)
@@ -604,6 +602,7 @@ class NikoApp(App):
             self.kayit_m = m
             self.kayit_acik = True
             self._yaz(self.kayit_d, "Dur")
+            self.arti_durum(True)
         except Exception as e:
             self.kayit_acik = False
             self.kutu.add_widget(Balon("Kayıt başlamadı: " + str(e)[:150], False))
@@ -611,6 +610,7 @@ class NikoApp(App):
     def kayit_bitir(self):
         self.kayit_acik = False
         self._yaz(self.kayit_d, "Kayıt")
+        self.arti_durum(False)
         try:
             try:
                 self.kayit_m.stop()
@@ -862,6 +862,92 @@ class NikoApp(App):
             pass
         temiz = re.sub(r"[^\w\s.,!?:;'()%-]", " ", EMOJI.sub("", g["n"]))[:3000]
         self._konus(temiz)
+
+    def arti_durum(self, kayit):
+        for c in self.arti_d.children:
+            c.text = "Dur" if kayit else "+"
+            c.color = (1, 0.45, 0.45, 1) if kayit else YAZI
+
+    def menu_ac(self):
+        if getattr(self, "kayit_acik", False):
+            self.kayit_degistir()
+            return
+        from kivy.uix.modalview import ModalView
+        self.girdi.focus = False
+        m = ModalView(size_hint=(1, None), anchor_y="bottom", background="",
+                      background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, 0.5))
+        liste = [
+            ("Kamera", self.kamera),
+            ("Fotoğraf seç", self.gorsel),
+            ("Ses kaydı gönder", self.kayit_degistir),
+            ("Sesle yaz", self.mikrofon),
+            ("Sürekli sohbet: " + ("açık" if getattr(self, "surekli", False) else "kapalı"), self.surekli_degistir),
+            ("Konuşma hızı: " + str(getattr(self, "hiz", 1.0)), self.hiz_degistir),
+            ("Konuşmayı durdur", self.sus),
+        ]
+        kutu = Kart(bg=KART2, radius=0, orientation="vertical", padding=dp(10), spacing=dp(6))
+        for ad, kom in liste:
+            kutu.add_widget(Dugme(ad, lambda k=kom: self._menu_calistir(m, k), bg=KART,
+                                  size_hint_y=None, height=dp(50)))
+        m.height = len(liste) * dp(56) + dp(14)
+        m.add_widget(kutu)
+        m.open()
+
+    def _menu_calistir(self, m, kom):
+        m.dismiss()
+        Clock.schedule_once(lambda dt: kom(), 0.15)
+
+    def kamera(self):
+        try:
+            from jnius import autoclass, cast
+            from android import activity
+            Intent = autoclass("android.content.Intent")
+            MS = autoclass("android.provider.MediaStore")
+            Media = autoclass("android.provider.MediaStore$Images$Media")
+            CV = autoclass("android.content.ContentValues")
+            JS = autoclass("java.lang.String")
+            Ver = autoclass("android.os.Build$VERSION")
+            act = autoclass("org.kivy.android.PythonActivity").mActivity
+            cv = CV()
+            cv.put(JS("_display_name"), JS("niko_%d.jpg" % int(time.time())))
+            cv.put(JS("mime_type"), JS("image/jpeg"))
+            if Ver.SDK_INT >= 29:
+                cv.put(JS("relative_path"), JS("Pictures/Niko"))
+            uri = act.getContentResolver().insert(Media.EXTERNAL_CONTENT_URI, cv)
+            if uri is None:
+                raise Exception("kamera dosyası oluşturulamadı")
+            self._kamera_uri = uri
+            it = Intent(MS.ACTION_IMAGE_CAPTURE)
+            it.putExtra(MS.EXTRA_OUTPUT, cast("android.os.Parcelable", uri))
+            it.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            activity.unbind(on_activity_result=self.kamera_sonuc)
+            activity.bind(on_activity_result=self.kamera_sonuc)
+            act.startActivityForResult(it, 4344)
+        except Exception as e:
+            self.kutu.add_widget(Balon("Kamera açılamadı: " + str(e)[:150], False))
+
+    def kamera_sonuc(self, req, res, data):
+        Clock.schedule_once(lambda dt: self.kamera_isle(req, res), 0)
+
+    def kamera_isle(self, req, res):
+        if req != 4344:
+            return
+        uri = getattr(self, "_kamera_uri", None)
+        if uri is None:
+            return
+        if res != -1:
+            try:
+                from jnius import autoclass
+                act = autoclass("org.kivy.android.PythonActivity").mActivity
+                act.getContentResolver().delete(uri, None, None)
+            except Exception:
+                pass
+            return
+
+        class _V:
+            def getData(s):
+                return uri
+        self.gorsel_isle(4343, -1, _V())
 
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
