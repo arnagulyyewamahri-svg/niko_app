@@ -54,7 +54,7 @@ def kaydol(app, y):
                 bug.append(x["m"])
             elif fark == 1:
                 yar.append(x["m"])
-            elif fark <= 7:
+            elif fark <= 30:
                 hafta.append((fark, x["m"]))
         return gec, bug, yar, hafta, tarihsiz
 
@@ -68,7 +68,7 @@ def kaydol(app, y):
         if yar:
             p.append("%d yarın" % len(yar))
         if hafta:
-            p.append("%d bu hafta" % len(hafta))
+            p.append("%d yaklaşan" % len(hafta))
         if tarihsiz:
             p.append("%d tarihsiz" % len(tarihsiz))
         return "Radar: " + (", ".join(p) if p else "temiz")
@@ -83,7 +83,7 @@ def kaydol(app, y):
         if yar:
             s.append("Yarın:\n" + "\n".join("- " + m for m in yar))
         if hafta:
-            s.append("Bu hafta:\n" + "\n".join("- %s (%d gün sonra)" % (m, f) for f, m in sorted(hafta)))
+            s.append("Yaklaşan:\n" + "\n".join("- %s (%d gün sonra)" % (m, f) for f, m in sorted(hafta)))
         if tarihsiz:
             s.append("Tarihsiz:\n" + "\n".join("- " + m for m in tarihsiz[-5:]))
         return "\n\n".join(s) if s else "Radar temiz. Tarihli görev eklemek için: görev: Rapor teslim 15.12"
