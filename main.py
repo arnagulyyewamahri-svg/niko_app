@@ -961,8 +961,15 @@ class NikoApp(App):
                     MOR=MOR, BEYAZ=BEYAZ, KART=KART, KART2=KART2)
         klasor = os.path.join(os.path.dirname(os.path.abspath(__file__)), "moduller")
         try:
-            adlar = sorted(f[:-3] for f in os.listdir(klasor)
-                           if f.endswith(".py") and not f.startswith("_"))
+            import pkgutil
+            adlar = sorted(m.name for m in pkgutil.iter_modules([klasor])
+                           if not m.name.startswith("_"))
+            if not adlar:
+                try:
+                    icerik = os.listdir(klasor)
+                except Exception as e2:
+                    icerik = ["klasor yok: " + str(e2)[:60]]
+                self.modul_hatalar.append("bos: " + klasor[-40:] + " -> " + ",".join(icerik)[:100])
         except Exception as e:
             adlar = []
             self.modul_hatalar.append("klasor: " + str(e)[:80])
