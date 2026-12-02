@@ -285,6 +285,7 @@ class NikoApp(App):
         self.modul_yuklu = []
         self.modul_hatalar = []
         self.modul_yukle()
+        Clock.schedule_once(self.tani, 3)
         return kok
 
     # ---------- dosyalar ----------
@@ -1051,6 +1052,20 @@ class NikoApp(App):
         m.height = min(len(liste) * dp(54) + dp(24), Window.height * 0.8)
         m.add_widget(kapsa)
         m.open()
+
+    def tani(self, dt):
+        try:
+            from kivy.uix.popup import Popup
+            s = "Yüklü: " + (", ".join(self.modul_yuklu) or "yok")
+            s += "\nOrb ekranı: " + ("var" if "orb" in self.yonetici.screen_names else "YOK")
+            s += "\nŞu an: " + str(self.yonetici.current)
+            if self.modul_hatalar:
+                s += "\nHata: " + " | ".join(self.modul_hatalar)
+            et = Label(text=s, font_size=sp(14), halign="left", valign="top")
+            et.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
+            Popup(title="Niko tanı", content=et, size_hint=(0.92, 0.6)).open()
+        except Exception:
+            pass
 
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
