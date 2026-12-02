@@ -51,15 +51,15 @@ ARACLAR = [{"function_declarations": [
     {"name": "play_ara", "description": "Play Store'da uygulama arar", "parameters": _AD},
 ]}]
 
-ZEMIN = get_color_from_hex("#0d1020")
-KART = get_color_from_hex("#181c33")
-KART2 = get_color_from_hex("#12162b")
-MOR = get_color_from_hex("#5b52e0")
-YAZI = get_color_from_hex("#e8e9f5")
-SOLUK = get_color_from_hex("#8b8fb0")
+ZEMIN = get_color_from_hex("#212121")
+KART = get_color_from_hex("#2f2f2f")
+KART2 = get_color_from_hex("#171717")
+MOR = get_color_from_hex("#3b3b3b")
+YAZI = get_color_from_hex("#ececec")
+SOLUK = get_color_from_hex("#9b9b9b")
 BEYAZ = (1, 1, 1, 1)
-MOR_ACIK = get_color_from_hex("#6c63ff")
-HALKA = get_color_from_hex("#8f8aff")
+MOR_ACIK = get_color_from_hex("#ececec")
+HALKA = get_color_from_hex("#9b9b9b")
 
 Window.softinput_mode = "resize"
 Window.clearcolor = ZEMIN
@@ -95,7 +95,7 @@ def md_goster(t, benim=False):
         duz = re.sub(r"\[/?b\]", "", dz)
         baslik = dz != h or (duz.endswith(":") and 2 < len(duz) <= 40 and not duz.startswith("•"))
         if baslik and not benim:
-            cikti.append("[b][color=#8f8aff]" + duz + "[/color][/b]")
+            cikti.append("[b][color=#ffffff]" + duz + "[/color][/b]")
         else:
             cikti.append(s)
     return "\n".join(cikti)
@@ -127,7 +127,7 @@ class Dugme(ButtonBehavior, Kart):
 class Balon(BoxLayout):
     def __init__(self, metin, benim, **kw):
         super().__init__(size_hint_y=None, height=dp(44), **kw)
-        kart = Kart(radius=4, bg=MOR if benim else KART, padding=dp(10), size_hint=(0.82, None), height=dp(44))
+        kart = Kart(radius=4, bg=MOR if benim else (0, 0, 0, 0), padding=dp(10), size_hint=(0.82, None), height=dp(44))
         et = Label(text=md_goster(EMOJI.sub("", metin), benim), markup=True, line_height=1.3, font_size=sp(YAZI_BOYUT[0]), color=BEYAZ if benim else YAZI,
                    halign="left", valign="top", size_hint_y=None)
         et.bind(width=lambda w, v: setattr(w, "text_size", (v, None)))
@@ -269,10 +269,16 @@ class NikoApp(App):
         self.yonetici.add_widget(self.yakinda_ekrani())
         self.yonetici.add_widget(self.ayarlar_ekrani())
         self.yonetici.add_widget(self.profil_ekrani())
+        self.geri = Dugme("← Sohbete dön", lambda: self.git("sohbet"), bg=KART2,
+                          size_hint_y=None, height=0)
+        self.geri.opacity = 0
+        kok.add_widget(self.geri)
         kok.add_widget(self.yonetici)
         self.alt = self.alt_menu()
-        kok.add_widget(self.alt)
+        pass
         Clock.schedule_interval(self.klavye_kontrol, 0.2)
+        Window.bind(on_keyboard=self.tus)
+        Clock.schedule_once(lambda dt: self.git("sohbet"), 0.5)
         self.modul_komutlar = []
         self.modul_talimat = []
         self.modul_menu = []
@@ -316,6 +322,11 @@ class NikoApp(App):
     # ---------- gezinme ----------
     def git(self, ad):
         self.yonetici.current = ad
+        try:
+            self.geri.height = 0 if ad == "sohbet" else dp(44)
+            self.geri.opacity = 0 if ad == "sohbet" else 1
+        except Exception:
+            pass
         if ad == "ayarlar":
             self.ayar_ciz()
         elif ad == "profil":
@@ -374,6 +385,7 @@ class NikoApp(App):
         e = Screen(name="sohbet")
         k = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
         ust = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+        ust.add_widget(Dugme("Menü", self.ana_menu, bg=KART, size_hint_x=None, width=dp(80), boyut=14))
         ust.add_widget(Logo(size_hint_x=None, width=dp(34)))
         ust.add_widget(etiket("Niko", 22))
         self.mod_dugme = Dugme(self.mod, self.mod_degistir, bg=MOR, renk=BEYAZ,
@@ -1005,6 +1017,41 @@ class NikoApp(App):
                 return True
         return False
 
+    def tus(self, pencere, key, *a):
+        if key == 27 and self.yonetici.current != "sohbet":
+            self.git("sohbet")
+            return True
+        return False
+
+    def ana_menu(self):
+        from kivy.uix.modalview import ModalView
+        self.girdi.focus = False
+        m = ModalView(size_hint=(1, None), anchor_y="top", background="",
+                      background_color=(0, 0, 0, 0), overlay_color=(0, 0, 0, 0.6))
+
+        def yeni():
+            self.gecmis = []
+            self.kaydet()
+            self.sohbet_goster()
+
+        liste = [("Yeni sohbet", yeni),
+                 ("Notlarım", lambda: self.git("notlar")),
+                 ("Hafıza", lambda: self.git("hafiza")),
+                 ("Profil", lambda: self.git("profil")),
+                 ("Ayarlar", lambda: self.git("ayarlar"))] + list(self.modul_menu)
+        izgara = GridLayout(cols=1, size_hint_y=None, spacing=dp(6), padding=dp(10))
+        izgara.bind(minimum_height=izgara.setter("height"))
+        for ad, kom in liste:
+            izgara.add_widget(Dugme(ad, lambda k=kom: self._menu_calistir(m, k), bg=KART,
+                                    size_hint_y=None, height=dp(48)))
+        sv = ScrollView()
+        sv.add_widget(izgara)
+        kapsa = Kart(bg=KART2, radius=0, orientation="vertical")
+        kapsa.add_widget(sv)
+        m.height = min(len(liste) * dp(54) + dp(24), Window.height * 0.8)
+        m.add_widget(kapsa)
+        m.open()
+
     def mod_degistir(self):
         self.mod = SIRA[(SIRA.index(self.mod) + 1) % len(SIRA)]
         for c in self.mod_dugme.children:
@@ -1012,7 +1059,7 @@ class NikoApp(App):
 
     def sohbet_goster(self, bekleyen=None, hata=None):
         self.kutu.clear_widgets()
-        self.kutu.add_widget(Balon("Merhaba! Bana sor, 'not al: ...', 'notlarim', 'not sil: 1', 'ilk sorum' ya da 'son sorum' yaz.", False))
+        self.kutu.add_widget(Balon("Merhaba, ben Niko. Ne konuşalım?", False))
         self.son_niko = None
         for g in self.gecmis:
             self.gorsel_ekle(g.get("g"))
