@@ -51,15 +51,15 @@ ARACLAR = [{"function_declarations": [
     {"name": "play_ara", "description": "Play Store'da uygulama arar", "parameters": _AD},
 ]}]
 
-ZEMIN = get_color_from_hex("#0d1020")
-KART = get_color_from_hex("#181c33")
-KART2 = get_color_from_hex("#12162b")
-MOR = get_color_from_hex("#5b52e0")
-YAZI = get_color_from_hex("#e8e9f5")
-SOLUK = get_color_from_hex("#8b8fb0")
+ZEMIN = get_color_from_hex("#0a0618")
+KART = get_color_from_hex("#1a1233")
+KART2 = get_color_from_hex("#120c26")
+MOR = get_color_from_hex("#5b3fd9")
+YAZI = get_color_from_hex("#ece8ff")
+SOLUK = get_color_from_hex("#8f86b8")
 BEYAZ = (1, 1, 1, 1)
-MOR_ACIK = get_color_from_hex("#6c63ff")
-HALKA = get_color_from_hex("#8f8aff")
+MOR_ACIK = get_color_from_hex("#8a6bff")
+HALKA = get_color_from_hex("#b9a6ff")
 
 Window.softinput_mode = "resize"
 Window.clearcolor = ZEMIN
