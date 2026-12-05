@@ -213,3 +213,4 @@ def kaydol(app, y):
 
     ekran.bind(on_enter=girildi, on_leave=cikildi)
     app.modul_menu.append(("Orb (deneme)", lambda: app.git("orb")))
+    Clock.schedule_once(lambda dt: app.git("orb"), 1.5)
