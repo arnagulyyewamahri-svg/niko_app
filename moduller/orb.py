@@ -157,7 +157,7 @@ class Orb(Widget):
 
 
 def kaydol(app, y):
-    ekran = Screen(name="ana")
+    ekran = Screen(name="orb")
     kok = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(10))
 
     def zemin(*a):
@@ -228,10 +228,6 @@ def kaydol(app, y):
     ekran.add_widget(kok)
 
     yon = app.yonetici
-    try:
-        yon.remove_widget(yon.get_screen("ana"))
-    except Exception:
-        pass
     yon.add_widget(ekran)
     orb.komut = mik
 
@@ -269,4 +265,4 @@ def kaydol(app, y):
             durum["olay"] = None
 
     ekran.bind(on_enter=girildi, on_leave=cikildi)
-    Clock.schedule_once(lambda dt: setattr(yon, "current", "ana"), 0.3)
+    Clock.schedule_once(lambda dt: setattr(yon, "current", "orb"), 1.0)
