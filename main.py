@@ -514,6 +514,14 @@ class NikoApp(App):
             it.putExtra(RI.EXTRA_LANGUAGE_MODEL, RI.LANGUAGE_MODEL_FREE_FORM)
             it.putExtra(RI.EXTRA_LANGUAGE, "tr-TR")
             it.putExtra(RI.EXTRA_PROMPT, "Konuş...")
+            try:
+                Long = autoclass("java.lang.Long")
+                for k in ("android.speech.extra.SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS",
+                          "android.speech.extra.SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS"):
+                    it.putExtra(k, Long(4000))
+                it.putExtra("android.speech.extra.MAX_RESULTS", 3)
+            except Exception:
+                pass
             activity.unbind(on_activity_result=self.ses_sonuc)
             activity.bind(on_activity_result=self.ses_sonuc)
             act = autoclass("org.kivy.android.PythonActivity").mActivity
@@ -600,8 +608,8 @@ class NikoApp(App):
             m.setAudioSource(1)
             m.setOutputFormat(6)
             m.setAudioEncoder(3)
-            m.setAudioSamplingRate(16000)
-            m.setAudioEncodingBitRate(64000)
+            m.setAudioSamplingRate(44100)
+            m.setAudioEncodingBitRate(128000)
             m.setOutputFile(self.kayit_yol)
             m.prepare()
             m.start()
@@ -640,7 +648,7 @@ class NikoApp(App):
             contents.append({"role": "model", "parts": [{"text": g["n"]}]})
         contents.append({"role": "user", "parts": [
             {"inline_data": {"mime_type": "audio/aac", "data": b64}},
-            {"text": "Bu ses kaydını dinle. Söyleneni kullanıcının mesajı kabul edip cevap ver."}]})
+            {"text": "Bu ses kaydı Türkçe (bazen Türkmence) konuşan birine ait. Önce ilk satıra 'Anladığım: ' yazıp söylenenin tam metnini yaz. Sonra boş satır bırakıp söyleneni kullanıcının mesajı kabul ederek cevap ver. Net duyamazsan tahmin etme, sadece 'Net duyamadım, tekrar söyler misin?' yaz."}]})
         talimat = KISILIK + " " + MODLAR[self.mod] + " Bugunun tarihi ve saati: " + simdi + self.ek_talimat()
         pr = self.profil_oku()
         if pr.get("ad"):
