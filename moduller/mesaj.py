@@ -253,6 +253,26 @@ def kaydol(app, y):
         baslat(soru, tur, s.split(":", 1)[1].strip())
         return True
 
+    def hazir(soru, tur, isim, metin):
+        try:
+            if not rehber_izni():
+                app.yerel_cevap(soru, "Rehber izni istendi. İzin verip isteğini tekrar söyle.")
+                return
+            kisi = bul(isim)
+        except Exception as e:
+            app.yerel_cevap(soru, "Rehber açılamadı: " + str(e)[:120])
+            return
+        if not kisi:
+            app.yerel_cevap(soru, "Rehberde '" + isim + "' bulamadım.")
+            return
+        if len(kisi) > 1:
+            app.yerel_cevap(soru, "Birden fazla kişi var, tam adını söyle:\n" +
+                            "\n".join("%s: %s" % (a, n) for a, n in kisi[:6]))
+            return
+        ad, no = kisi[0]
+        metin_geldi(tur, ad, no, metin)
+    app.mesaj_hazir = hazir
+
     app.modul_komutlar.append(komut)
     app.modul_menu.append(("Mesaj gönder", lambda: (app.git("sohbet"), app.yerel_cevap(
         "mesaj", "Şöyle yaz:\nmesaj: Anne\nsesli mesaj: Anne\nsms: Anne"))))
